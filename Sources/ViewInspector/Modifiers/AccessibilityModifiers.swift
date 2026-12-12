@@ -408,16 +408,28 @@ extension InspectableView {
     func v4AccessibilityProperty<V, T>(
         path: String, type: T.Type, call: String, _ reference: (EmptyView) -> V
     ) throws -> T where V: SwiftUI.View {
+        // Every attachment modifier's storage, not only the first's: SwiftUI merges a chained
+        // accessibility modifier into the one before it only where it can see that type, so a
+        // property added behind a function returning `some View` sits in a modifier of its own.
         guard let objectId = try? reference(EmptyView()).inspect()
                 .v4CustomPropertyStorage(call: call)
                 .first?.key,
-              let property = try v4CustomPropertyStorage(call: call)[objectId]
+              let property = v4CustomPropertyStorages().lazy.compactMap({ $0[objectId] }).first
         else {
             throw InspectionError
                 .modifierNotFound(parent: Inspector.typeName(value: content.view),
                                   modifier: call, index: 0)
         }
         return try Inspector.attribute(path: path, value: property, type: T.self)
+    }
+
+    private func v4CustomPropertyStorages() -> [[ObjectIdentifier: Any]] {
+        return modifiersMatching { $0.modifierType.contains("AccessibilityAttachmentModifier") }
+            .compactMap { modifier in
+                try? Inspector.attribute(
+                    path: "modifier|storage|value|properties|storage|storage",
+                    value: modifier, type: [ObjectIdentifier: Any].self)
+            }
     }
 
     private func v4CustomPropertyStorage(call: String) throws -> [ObjectIdentifier: Any] {

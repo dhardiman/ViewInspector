@@ -60,6 +60,28 @@ final class ViewAccessibilityTests: XCTestCase {
         }
     }
     
+    /// A hint added outside a function that returns `some View` is read. SwiftUI merges a chained
+    /// accessibility modifier into the one before it only where it can see that type, so behind an
+    /// opaque return the hint lands in a second `AccessibilityAttachmentModifier`, and its property
+    /// storage is not the first modifier's.
+    func testAHintAddedBehindAnOpaqueReturnIsRead() throws {
+        guard #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *) else { throw XCTSkip() }
+        let sut = Self.spoken(HStack { Text("1") }).accessibilityHint("hint")
+        let stack = try sut.inspect().hStack()
+        XCTAssertEqual(try stack.accessibilityLabel().string(), "label")
+        XCTAssertEqual(try stack.accessibilityValue().string(), "value")
+        XCTAssertEqual(try stack.accessibilityHint().string(), "hint")
+    }
+
+    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+    private static func spoken(_ view: some View) -> some View {
+        view
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("label")
+            .accessibilityValue("value")
+            .accessibilityAdjustableAction { _ in }
+    }
+
     func testAccessibilityHint() throws {
         let sut = EmptyView().accessibility(hint: Text(""))
         XCTAssertNoThrow(try sut.inspect().emptyView())
